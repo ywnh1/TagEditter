@@ -44,10 +44,10 @@ function startServer() {
   const url = 'http://127.0.0.1:' + port + '/';
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'covertag-'));
 
-  // 使用已下载的完整 Chromium（镜像只提供完整版，不含 headless shell）
-  const chromePath = path.join(os.homedir(), '.cache/ms-playwright/chromium-1148/chrome-linux/chrome');
+  // 默认用 Playwright 自带的 Chromium；可用环境变量 CHROME_PATH 指定其它 Chromium 可执行文件
   const launchOpts = { args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader'] };
-  if (fs.existsSync(chromePath)) launchOpts.executablePath = chromePath;
+  const chromePath = process.env.CHROME_PATH;
+  if (chromePath && fs.existsSync(chromePath)) launchOpts.executablePath = chromePath;
   const browser = await chromium.launch(launchOpts);
   const context = await browser.newContext({ acceptDownloads: true, viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();

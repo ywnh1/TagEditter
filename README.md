@@ -1,10 +1,16 @@
 # 音乐封面嵌入
 
+[![Deploy to GitHub Pages](https://github.com/ywnh1/TagEditter/actions/workflows/pages.yml/badge.svg)](https://github.com/ywnh1/TagEditter/actions/workflows/pages.yml)
+
+在线使用：**https://ywnh1.github.io/TagEditter/**
+
 浏览器里使用的批量封面嵌入工具：选一张封面图片，把多个音乐文件的封面一次写好，全程在本机完成，文件不会上传到任何服务器。
+
+![界面截图](docs/screenshot-done.png)
 
 ## 使用方法
 
-直接双击打开 `index.html`（或把它放到任意静态服务器）。无需安装、无需联网。
+直接在线打开上面的链接，或下载本仓库后双击 `index.html`（也可以放到任意静态服务器）。无需安装、无需联网。
 
 1. 左侧点击封面框选择一张图片（支持 JPG、PNG、WebP、GIF、BMP），也可以把图片拖进去。
 2. 右侧添加或拖入音乐文件，可以一次选多个。
@@ -68,10 +74,15 @@ fs.writeFileSync('song_with_cover.mp3', data);
 测试需要 Node.js 与 ffmpeg / ffprobe（用于生成样本和校验）。浏览器测试另外需要 Playwright 与 Chromium。
 
 ```bash
-node tests/run.js       # 6 种格式 × JPEG/PNG 封面读写 + 音频 PCM 一致性
-node tests/edge.js      # 裸 MP3、ID3v1、已有封面替换、跨页大封面等边界情况
-node tests/browser.js   # 真实 Chromium 端到端测试（需先运行上面两个脚本生成样本）
+npm test              # 依次运行 run.js 与 edge.js
+npm run test:browser  # 真实 Chromium 端到端测试（需先运行 npm test 生成样本）
 ```
+
+浏览器测试默认使用 Playwright 自带的 Chromium（`npx playwright install chromium`），也可以用环境变量 `CHROME_PATH` 指定本机已有的 Chromium 可执行文件。
+
+## 开源协议
+
+[MIT](LICENSE)
 
 ## 已知限制
 

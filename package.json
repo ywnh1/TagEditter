@@ -1,4 +1,12 @@
 {
+  "name": "tag-editter",
+  "version": "1.0.0",
+  "description": "浏览器端批量给音乐文件嵌入封面的纯前端工具，支持 MP3、FLAC、M4A、OGG、Opus、WAV",
+  "license": "MIT",
+  "scripts": {
+    "test": "node tests/run.js && node tests/edge.js",
+    "test:browser": "node tests/browser.js"
+  },
   "devDependencies": {
     "playwright": "^1.49.1"
   }
