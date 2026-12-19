@@ -33,7 +33,7 @@
 | 格式 | 写入方式 |
 | --- | --- |
 | MP3 | ID3v2.3 `APIC` 帧（无 ID3 的裸 MP3 会新建标签；ID3v1 标题信息保留可读） |
-| FLAC | `METADATA_BLOCK_PICTURE`（同时清理旧 PICTURE / PADDING 块） |
+| FLAC | 标准 `PICTURE`(type 6) 元数据块（清理旧 PICTURE / PADDING 块与注释里的重复封面） |
 | M4A / MP4 | `moov > udta > meta > ilst > covr` atom，自动修正 chunk 偏移 |
 | OGG（Vorbis） | `METADATA_BLOCK_PICTURE` 注释，重写头信息页并重新计算 Ogg CRC |
 | Opus（.opus） | 同 OGG，保留 OpusTags 头部 |
@@ -87,5 +87,5 @@ npm run test:browser  # 真实 Chromium 端到端测试（需先运行 npm test 
 ## 已知限制
 
 - MP3 标签以 ID3v2.3 写出；APEv2、WMA、AIFF 等其他格式暂不支持；
-- 封面图片按原样写入，不做压缩或缩放，大图会直接增大文件体积（建议使用 500~1500 px 的方形图片）；
+- 封面图片以 JPEG/PNG 写入，WebP/GIF/BMP 会自动转成 JPEG，超过 1500 px 的图会等比缩小；
 - 同一张封面写入全部文件，暂不支持为不同文件指定不同封面。
