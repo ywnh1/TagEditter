@@ -106,10 +106,33 @@
       return;
     }
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      let bytes = new Uint8Array(await file.arrayBuffer());
       if (!bytes.length) { toast('图片文件为空', 'err'); return; }
-      const mime = CoverTag.sniffImageMime(bytes);
-      const url = URL.createObjectURL(file);
+      let mime = CoverTag.sniffImageMime(bytes);
+      // 网易云等播放器不支持 APIC/covr 内的 WebP/GIF/BMP，统一转成 JPEG；过大的图缩到 1500px
+      const needsConvert = mime !== 'image/jpeg' && mime !== 'image/png';
+      const rawUrl = URL.createObjectURL(file);
+      const rawDims = await loadImageDims(rawUrl).catch(() => null);
+      const tooBig = rawDims && Math.max(rawDims.w, rawDims.h) > 1500;
+      if (needsConvert || tooBig) {
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: mime }));
+        const scale = 1500 / Math.max(bitmap.width, bitmap.height);
+        const w = tooBig ? Math.max(1, Math.round(bitmap.width * scale)) : bitmap.width;
+        const h = tooBig ? Math.max(1, Math.round(bitmap.height * scale)) : bitmap.height;
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        if (needsConvert) ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(bitmap, 0, 0, w, h);
+        const outType = needsConvert ? 'image/jpeg' : (mime === 'image/png' ? 'image/png' : 'image/jpeg');
+        const blob = await new Promise((r) => canvas.toBlob(r, outType, 0.92));
+        if (!blob) throw new Error('图片转换失败');
+        bytes = new Uint8Array(await blob.arrayBuffer());
+        mime = outType;
+      }
+      const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+      URL.revokeObjectURL(rawUrl);
       const dims = await loadImageDims(url).catch(() => null);
       if (state.coverUrl) URL.revokeObjectURL(state.coverUrl);
       state.coverUrl = url;
