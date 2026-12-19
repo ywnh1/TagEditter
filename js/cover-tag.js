@@ -459,6 +459,52 @@
     return meta;
   }
 
+  // ID3v2.3 只支持 latin1(0)/UTF-16(1)；v2.4 的 UTF-8(3) 帧在降级写回时必须重新编码，
+  // 否则网易云等严格按 v2.3 解析的软件会因编码字节非法而整段跳过标签/APIC。
+  function utf8ToUtf16Bom(bytes) {
+    const s = tdUtf8.decode(bytes);
+    const out = new Uint8Array(2 + s.length * 2);
+    out[0] = 0xFF; out[1] = 0xFE;
+    for (let i = 0; i < s.length; i++) {
+      const code = s.charCodeAt(i);
+      out[2 + i * 2] = code & 0xFF;
+      out[3 + i * 2] = (code >>> 8) & 0xFF;
+    }
+    return out;
+  }
+
+  function convertV24FrameToV23(frame) {
+    const d = frame.data;
+    if (!d || d.length < 1 || d[0] !== 3) return frame;
+    const id = frame.id;
+    if (id === 'TXXX') {
+      const descEnd = d.indexOf(0, 1);
+      if (descEnd < 0) return frame;
+      const desc = d.subarray(1, descEnd);
+      const val = d.subarray(descEnd + 1).subarray(0, d.subarray(descEnd + 1).length);
+      return { id, data: concat([
+        new Uint8Array([1]), utf8ToUtf16Bom(desc), new Uint8Array([0, 0]),
+        utf8ToUtf16Bom(val)
+      ]) };
+    }
+    if (id === 'COMM' || id === 'USLT') {
+      if (d.length < 5) return frame;
+      const lang = d.subarray(1, 4);
+      const descEnd = d.indexOf(0, 4);
+      if (descEnd < 0) return frame;
+      const desc = d.subarray(4, descEnd);
+      const val = d.subarray(descEnd + 1);
+      return { id, data: concat([
+        new Uint8Array([1]), lang, utf8ToUtf16Bom(desc), new Uint8Array([0, 0]),
+        utf8ToUtf16Bom(val)
+      ]) };
+    }
+    if (id[0] === 'T') {
+      return { id, data: concat([new Uint8Array([1]), utf8ToUtf16Bom(d.subarray(1))]) };
+    }
+    return frame;
+  }
+
   function embedMp3(buf, cover) {
     const c = normalizeCover(cover);
     const tag = parseId3v2(buf);
@@ -476,7 +522,8 @@
         // 无有效帧，仍写出标签（某些极短/异常文件）
       }
     }
-    const frames = tag ? tag.frames.filter((f) => f.id !== 'APIC') : [];
+    let frames = tag ? tag.frames.filter((f) => f.id !== 'APIC') : [];
+    if (tag && tag.major === 4) frames = frames.map(convertV24FrameToV23);
     frames.unshift({ id: 'APIC', data: buildApicFrame(c) });
     const newTag = buildId3v2Tags(frames, { padding: 0 });
     return concat([newTag, buf.subarray(audioStart)]);
@@ -630,16 +677,18 @@
         hasVorbis = true;
         const vc = parseVorbisComment(b.data) || { vendor: 'CoverTag', comments: [] };
         vc.comments = filterPictureComments(vc.comments);
-        vc.comments.push('METADATA_BLOCK_PICTURE=' + bytesToBase64(buildFlacPictureData(c)));
         blocks.push({ type: 4, data: buildVorbisComment(vc) });
       } else {
         blocks.push({ type: b.type, data: b.data });
       }
     }
     if (!hasVorbis) {
-      const vc = { vendor: 'CoverTag', comments: ['METADATA_BLOCK_PICTURE=' + bytesToBase64(buildFlacPictureData(c))] };
+      const vc = { vendor: 'CoverTag', comments: [] };
       blocks.splice(1, 0, { type: 4, data: buildVorbisComment(vc) });
     }
+    // FLAC 规范以 PICTURE(6) 元数据块为标准封面位置（网易云/QQ 音乐/Android 媒体库只读这里）。
+    // 以往只写 Vorbis Comment 的 METADATA_BLOCK_PICTURE，ffmpeg 能读但多数播放器读不到。
+    blocks.push({ type: 6, data: buildFlacPictureData(c) });
     const parts = [new Uint8Array([0x66, 0x4C, 0x61, 0x43])];
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
@@ -858,7 +907,12 @@
     if (!udta.children) udta.children = [];
     let metaBox = findMp4Child(udta, 'meta');
     if (!metaBox) {
-      metaBox = { type: 'meta', full: new Uint8Array([0, 0, 0, 0]), children: [] };
+      // 新建 meta 时必须自带 hdlr(mdir)，否则多数播放器（含网易云）会忽略整个 ilst
+      const hdlrPayload = new Uint8Array(25);
+      hdlrPayload.set(latin1Encode('mdir'), 8);
+      const hdlrBox = buildMp4Box('hdlr', hdlrPayload);
+      const hdlrNode = parseMp4Node(hdlrBox, 0, hdlrBox.length, false);
+      metaBox = { type: 'meta', full: new Uint8Array([0, 0, 0, 0]), children: hdlrNode ? [hdlrNode] : [] };
       udta.children.push(metaBox);
     }
     if (!metaBox.children) metaBox.children = [];
